@@ -1,0 +1,91 @@
+/* Leaflet map container styles */
+.leaflet-container {
+  height: 100%;
+  width: 100%;
+  z-index: 1;
+}
+
+/* Custom marker styles */
+.custom-marker {
+  background: rgba(255, 255, 255, 0.9);
+  border: 2px solid #333;
+  border-radius: 50%;
+  color: #333;
+  font-weight: bold;
+  text-align: center;
+  line-height: 1;
+}
+
+/* Alert panel animations */
+.alert-item {
+  transition: all 0.3s ease;
+}
+
+.alert-item:hover {
+  transform: translateX(4px);
+}
+
+/* Dashboard card animations */
+.stat-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+}
+
+/* Loading spinner overlay */
+.loading-overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+}
+
+/* Map popup styles */
+.leaflet-popup-content h4 {
+  margin: 0 0 8px 0;
+  color: #333;
+  font-size: 16px;
+}
+
+.leaflet-popup-content p {
+  margin: 4px 0;
+  font-size: 14px;
+}
+
+.leaflet-popup-content strong {
+  font-weight: 600;
+}
+
+/* Custom color schemes for different disaster types */
+.flood-color { color: #2196F3; }
+.tsunami-color { color: #00BCD4; }
+.heat-color { color: #FF5722; }
+.building-color { color: #8B4513; }
+.road-color { color: #666666; }
+.boundary-color { color: #FF0000; }
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .leaflet-popup-content {
+    font-size: 12px;
+  }
+  
+  .stat-card {
+    margin: 8px 0;
+  }
+}
+
+/* Print styles */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  
+  .leaflet-container {
+    height: 400px !important;
+  }
+}

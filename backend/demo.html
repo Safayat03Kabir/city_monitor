@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Building Footprints with NASA Environmental Data</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+        #map {
+            height: 100vh;
+            width: 100%;
+        }
+        .info-box {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            border-radius: 5px;
+            z-index: 1000;
+            max-width: 300px;
+        }
+        .loading {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px;
+            border-radius: 5px;
+            z-index: 1000;
+            display: none;
+        }
+        .legend {
+            position: absolute;
+            bottom: 30px;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            border-radius: 5px;
+            z-index: 1000;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            margin-right: 10px;
+            border: 1px solid #333;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <div class="info-box">
+        <h3>Global Building Footprints with NASA Environmental Data</h3>
+        <p>🗺️ Pan and zoom to any location worldwide</p>
+        <p>🏢 Buildings are colored by surface temperature from NASA MODIS data</p>
+        <p>📊 Click on buildings to see environmental data including:</p>
+        <ul>
+            <li>Population density (NASA SEDAC)</li>
+            <li>Surface temperature (NASA MODIS)</li>
+            <li>Air quality (NASA OMI)</li>
+            <li>Soil moisture (NASA SMAP)</li>
+            <li>Nighttime lights (NASA VIIRS)</li>
+        </ul>
+    </div>
+    
+    <div class="loading" id="loading">Loading buildings...</div>
+    
+    <div class="legend">
+        <h4>Temperature Legend</h4>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #FF4444;"></div>
+            <span>Hot (&gt;35°C)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #FFA500;"></div>
+            <span>Warm (25-35°C)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #4444FF;"></div>
+            <span>Cool (&lt;25°C)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #8B4513;"></div>
+            <span>No data</span>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Initialize map with global view
+        const map = L.map('map').setView([20.5937, 78.9629], 5);
+        
+        // Add OpenStreetMap tiles
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(map);
+        
+        let buildingsLayer = null;
+        
+        // Function to get building color based on temperature
+        function getBuildingColor(envData) {
+            if (envData && envData.surface_temp && envData.surface_temp.mean) {
+                const temp = envData.surface_temp.mean;
+                if (temp > 35) return '#FF4444'; // Hot - red
+                if (temp > 25) return '#FFA500'; // Warm - orange
+                return '#4444FF'; // Cool - blue
+            }
+            return '#8B4513'; // No data - brown
+        }
+        
+        // Function to create popup content
+        function createPopup(properties) {
+            let content = `<div><strong>Building</strong><br/>`;
+            
+            if (properties.name) content += `<strong>Name:</strong> ${properties.name}<br/>`;
+            if (properties.type) content += `<strong>Type:</strong> ${properties.type}<br/>`;
+            if (properties.height) content += `<strong>Height:</strong> ${properties.height}m<br/>`;
+            
+            if (properties.environmental_data) {
+                const env = properties.environmental_data;
+                content += `<br/><strong>🌍 Environmental Data (NASA):</strong><br/>`;
+                
+                if (env.population_density) {
+                    content += `<strong>👥 Population Density:</strong> ${env.population_density.toLocaleString()}/km²<br/>`;
+                }
+                
+                if (env.surface_temp && env.surface_temp.mean) {
+                    content += `<strong>🌡️ Surface Temperature:</strong> ${env.surface_temp.mean}°C<br/>`;
+                }
+                
+                if (env.air_quality && env.air_quality.NO2 && env.air_quality.NO2.value) {
+                    content += `<strong>🌬️ NO₂ Level:</strong> ${env.air_quality.NO2.value} ${env.air_quality.NO2.unit}<br/>`;
+                }
+                
+                if (env.soil_moisture && env.soil_moisture.mean) {
+                    content += `<strong>💧 Soil Moisture:</strong> ${env.soil_moisture.mean} ${env.soil_moisture.unit}<br/>`;
+                }
+                
+                if (env.nightlights && env.nightlights.mean) {
+                    content += `<strong>💡 Nighttime Lights:</strong> ${env.nightlights.mean} ${env.nightlights.unit}<br/>`;
+                }
+                
+                if (env.last_updated) {
+                    content += `<br/><small>📅 Updated: ${new Date(env.last_updated).toLocaleString()}</small>`;
+                }
+            }
+            
+            content += `</div>`;
+            return content;
+        }
+        
+        // Function to load buildings for current map bounds
+        async function loadBuildings() {
+            const bounds = map.getBounds();
+            const bbox = `${bounds.getSouth()},${bounds.getWest()},${bounds.getNorth()},${bounds.getEast()}`;
+            
+            // Show loading indicator
+            document.getElementById('loading').style.display = 'block';
+            
+            try {
+                const response = await fetch(`http://localhost:5000/api/map/buildings?bbox=${bbox}&includeEnvironmentalData=true&limit=200`);
+                const data = await response.json();
+                
+                // Clear existing buildings layer
+                if (buildingsLayer) {
+                    map.removeLayer(buildingsLayer);
+                }
+                
+                if (data.data && data.data.features) {
+                    // Create new buildings layer
+                    buildingsLayer = L.geoJSON(data.data, {
+                        style: function(feature) {
+                            const envData = feature.properties.environmental_data;
+                            return {
+                                fillColor: getBuildingColor(envData),
+                                weight: 1,
+                                opacity: 1,
+                                color: '#654321',
+                                fillOpacity: 0.7
+                            };
+                        },
+                        onEachFeature: function(feature, layer) {
+                            // Add popup
+                            layer.bindPopup(createPopup(feature.properties));
+                            
+                            // Add hover effects
+                            layer.on({
+                                mouseover: function(e) {
+                                    e.target.setStyle({
+                                        weight: 3,
+                                        opacity: 1,
+                                        fillOpacity: 0.9
+                                    });
+                                },
+                                mouseout: function(e) {
+                                    const envData = feature.properties.environmental_data;
+                                    e.target.setStyle({
+                                        fillColor: getBuildingColor(envData),
+                                        weight: 1,
+                                        opacity: 1,
+                                        color: '#654321',
+                                        fillOpacity: 0.7
+                                    });
+                                }
+                            });
+                        }
+                    }).addTo(map);
+                    
+                    console.log(`Loaded ${data.data.features.length} buildings with environmental data`);
+                } else {
+                    console.log('No building data available for this area');
+                }
+            } catch (error) {
+                console.error('Error loading buildings:', error);
+            } finally {
+                // Hide loading indicator
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+        
+        // Load buildings when map moves or zooms
+        map.on('moveend', loadBuildings);
+        map.on('zoomend', loadBuildings);
+        
+        // Initial load
+        loadBuildings();
+        
+        // Detect user's location and center map
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(function(position) {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                map.setView([lat, lng], 12);
+            });
+        }
+    </script>
+</body>
+</html>
